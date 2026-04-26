@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id               String   @id @default(uuid())
+  email            String   @unique
+  passwordHash     String?
+  fullName         String
+  phone            String?
+  profilePhotoUrl  String?
+  bio              String?
+  city             String?
+  country          String   @default("USA")
+  emailVerified    Boolean  @default(false)
+  idVerified       Boolean  @default(false)
+  avgRating        Float    @default(0)
+  reviewCount      Int      @default(0)
+  role             UserRole @default(BOTH)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  listings         Listing[]
+  sentMessages     Message[]      @relation("SentMessages")
+  reviewsGiven     Review[]       @relation("ReviewsGiven")
+  reviewsReceived  Review[]       @relation("ReviewsReceived")
+  reportsFilied    Report[]       @relation("ReportsFiled")
+  reportsReceived  Report[]       @relation("ReportsReceived")
+  initiatedMatches Match[]        @relation("InitiatedMatches")
+
+  @@map("users")
+}
+
+enum UserRole {
+  SENDER
+  TRAVELER
+  BOTH
+  ADMIN
+}
+
+model Listing {
+  id                   String        @id @default(uuid())
+  userId               String
+  listingType          ListingType
+  originCity           String
+  originCountry        String
+  destCity             String
+  destCountry          String
+  travelDateFrom       DateTime
+  travelDateTo         DateTime?
+  packageSize          PackageSize?
+  packageDescription   String?
+  specialInstructions  String?
+  safetyAcknowledged   Boolean       @default(false)
+  status               ListingStatus @default(ACTIVE)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  user                 User          @relation(fields: [userId], references: [id])
+  senderMatches        Match[]       @relation("SenderListing")
+  travelerMatches      Match[]       @relation("TravelerListing")
+
+  @@map("listings")
+}
+
+enum ListingType {
+  PACKAGE_REQUEST
+  TRAVEL_PLAN
+}
+
+enum PackageSize {
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+enum ListingStatus {
+  ACTIVE
+  MATCHED
+  COMPLETED
+  CANCELLED
+}
+
+model Match {
+  id                String      @id @default(uuid())
+  senderListingId   String
+  travelerListingId String
+  initiatedById     String
+  status            MatchStatus @default(PENDING)
+  matchedAt         DateTime    @default(now())
+  deliveredAt       DateTime?
+
+  senderListing     Listing     @relation("SenderListing",   fields: [senderListingId],   references: [id])
+  travelerListing   Listing     @relation("TravelerListing", fields: [travelerListingId], references: [id])
+  initiatedBy       User        @relation("InitiatedMatches", fields: [initiatedById], references: [id])
+  messages          Message[]
+  reviews           Review[]
+
+  @@map("matches")
+}
+
+enum MatchStatus {
+  PENDING
+  ACCEPTED
+  IN_TRANSIT
+  DELIVERED
+  DISPUTED
+  DECLINED
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  matchId   String
+  senderId  String
+  content   String
+  isRead    Boolean  @default(false)
+  sentAt    DateTime @default(now())
+
+  match     Match    @relation(fields: [matchId],  references: [id])
+  sender    User     @relation("SentMessages", fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  matchId     String
+  reviewerId  String
+  revieweeId  String
+  rating      Int
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  match       Match    @relation(fields: [matchId],    references: [id])
+  reviewer    User     @relation("ReviewsGiven",    fields: [reviewerId], references: [id])
+  reviewee    User     @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+
+  @@map("reviews")
+}
+
+model Report {
+  id               String       @id @default(uuid())
+  reporterId       String
+  reportedUserId   String
+  listingId        String?
+  reason           String
+  description      String?
+  status           ReportStatus @default(OPEN)
+  adminNote        String?
+  createdAt        DateTime     @default(now())
+  resolvedAt       DateTime?
+
+  reporter         User         @relation("ReportsFiled",    fields: [reporterId],     references: [id])
+  reportedUser     User         @relation("ReportsReceived", fields: [reportedUserId], references: [id])
+
+  @@map("reports")
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
